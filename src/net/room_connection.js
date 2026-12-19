@@ -15,10 +15,13 @@ const RELAY_TIMEOUT = 12000;
 const LEFT_GRACE = 3000;
 
 export class RoomConnection {
-  constructor(signalBase, joinCode = "") {
+  // `sig`: an already-open signaling channel to use (a party room's channel
+  // for one peer, hub_net.js); otherwise one is opened with `proto`.
+  constructor(signalBase, joinCode = "", { sig = null, proto = 1 } = {}) {
     this.isHost = !joinCode;
     this.code = joinCode ? joinCode.trim().toUpperCase() : "";
     this.onopened = () => {};
+    this.onpaired = () => {};
     this.onconnected = () => {};
     this.onfailed = () => {};
     this.link = null;
@@ -29,7 +32,7 @@ export class RoomConnection {
     this._failed = false;
     this._timer = null;
     this._leftTimer = null;
-    this.sig = openSignal(signalBase, this.code);
+    this.sig = sig || openSignal(signalBase, this.code, proto);
     this.sig.onmessage = (m) => this._onMessage(m);
     this.sig.onclose = (reason) => this._onSignalClosed(reason);
   }
@@ -49,6 +52,7 @@ export class RoomConnection {
         this.onopened(msg.code);
         break;
       case "joined":
+        this.onpaired();
         this._stun = msg.ice_servers || [];
         this._startLink(this._stun);
         break;

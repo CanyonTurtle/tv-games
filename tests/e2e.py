@@ -2,7 +2,9 @@
 real WebRTC data channels, with the signaling server played by the
 BroadcastChannel stand-in (?signal=local). Plays the lobby vote, Party
 Quest's hero pick and a round of battle, then a phone dropping out and
-rejoining with the TV's new code (it keeps its seat).
+rejoining (it keeps its seat). Runs three times: with party rooms (one code
+all evening), against a server from before them (a code per phone), and
+with every direct connection lost (the relay path).
 
     python3 tests/e2e.py [--shots DIR]
 
@@ -49,12 +51,12 @@ def tv_code(tv):
     return code.inner_text()
 
 
-def join(ctx, base, code, name, who):
+def join(ctx, base, code, name, who, signal):
     page = ctx.new_page()
     page.set_viewport_size({"width": 390, "height": 800})
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.goto(f"{base}/?signal=local&as={who}&join={code}")
+    page.goto(f"{base}/?signal={signal}&as={who}&join={code}")
     # A phone that has played before (a saved name) joins straight from the link
     header = page.locator("header.bar b")
     form = page.locator("input[placeholder='Your name']")
@@ -70,6 +72,18 @@ def join(ctx, base, code, name, who):
 def main():
     httpd, base = serve()
     failures = []
+    for signal in ["local", "local-old", "local-nodirect"]:
+        print(f"e2e: {signal}")
+        run(base, signal, failures)
+    httpd.shutdown()
+    if failures:
+        print("\n".join(failures))
+        sys.exit(1)
+    print("e2e: OK")
+
+
+def run(base, signal, failures):
+    party = signal != "local-old"
     with sync_playwright() as p:
         browser = p.chromium.launch(args=["--use-fake-ui-for-media-stream"])
         ctx = browser.new_context()
@@ -78,17 +92,38 @@ def main():
         tv_errors = []
         tv.on("pageerror", lambda e: tv_errors.append(str(e)))
         tv.on("console", lambda m: m.type == "error" and tv_errors.append(m.text))
-        tv.goto(f"{base}/?tv&signal=local")
+        tv.goto(f"{base}/?tv&signal={signal}")
         code1 = tv_code(tv)
-        shot(tv, "1-tv-lobby-empty")
+        shot(tv, f"1-tv-lobby-empty")
 
-        a = join(ctx, base, code1, "Grandma", "a")
+        a = join(ctx, base, code1, "Grandma", "a", signal)
         code2 = tv_code(tv)
-        assert code2 != code1, "the TV opens a new room after each join"
-        b = join(ctx, base, code2, "Leo", "b")
+        if party:
+            assert code2 == code1, "a party room keeps its code"
+        else:
+            assert code2 != code1, "the TV opens a new room after each join"
+        b = join(ctx, base, code2, "Leo", "b", signal)
         expect(tv.locator(".chip")).to_have_count(2)
         shot(tv, "2-tv-lobby")
         shot(a, "2-phone-lobby")
+
+        if party:
+            # Three more phones scan the same code at the same moment
+            extra = []
+            for i in range(3):
+                pg = ctx.new_page()
+                pg.goto(f"{base}/?signal={signal}&as=x{i}&join={code1}")
+                pg.fill("input[placeholder='Your name']", f"Kid {i}")
+                extra.append(pg)
+            for pg in extra:
+                pg.click("button[type=submit]")
+            for i, pg in enumerate(extra):
+                expect(pg.locator("header.bar b")).to_have_text(f"Kid {i}", timeout=15000)
+            expect(tv.locator(".chip")).to_have_count(5)
+            for pg in extra:
+                pg.close()
+            expect(tv.locator(".chip.away")).to_have_count(3, timeout=12000)
+            # (they left before voting, so the vote below is the two of us)
 
         # Vote: the game starts once both have voted
         a.click(".gamebtn")
@@ -130,11 +165,13 @@ def main():
 
         # Leo comes back on a new tab with the TV's current code: same seat
         code3 = tv_code(tv)
-        b2 = join(ctx, base, code3, "Leo", "b")
+        if party:
+            assert code3 == code1
+        b2 = join(ctx, base, code3, "Leo", "b", signal)
         expect(tv.locator(".pq-card.away")).to_have_count(0, timeout=5000)
         expect(b2.locator(".pq-me")).to_be_visible(timeout=5000)
-        players = tv.evaluate("window.__hub.players.length")
-        assert players == 2, f"Leo rejoined as a new player ({players} players)"
+        leos = tv.evaluate("window.__hub.players.filter((p) => p.name === 'Leo').length")
+        assert leos == 1, f"Leo rejoined as a new player ({leos} Leos)"
 
         # Back to the lobby
         a.once("dialog", lambda d: d.accept())
@@ -144,13 +181,8 @@ def main():
 
         for name, errs in [("tv", tv_errors), ("a", a.errors), ("b2", b2.errors)]:
             if errs:
-                failures.append(f"{name} page errors: {errs}")
+                failures.append(f"{signal}: {name} page errors: {errs}")
         browser.close()
-    httpd.shutdown()
-    if failures:
-        print("\n".join(failures))
-        sys.exit(1)
-    print("e2e: OK")
 
 
 if __name__ == "__main__":

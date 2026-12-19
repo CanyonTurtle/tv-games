@@ -14,7 +14,8 @@ server). Deployed to GitHub Pages by `.github/workflows/pages.yml`.
   or the BroadcastChannel stand-in), `peer_link.js` (one RTCPeerConnection +
   data channel), `room_connection.js` (port of mvpgc's
   `core/net/room_connection.gd`: direct, then TURN), `hub_net.js` (the TV
-  keeps one room open at a time and opens a new one after each join;
+  hosts one party room, protocol 2, and runs a RoomConnection per joiner
+  over it; falls back to a pair room per phone on an older server;
   heartbeats).
 - `src/hub/hub.js`: the lobby, host-authoritative, pure (runs in node).
   Seats survive disconnects by token. Votes; the most-voted game starts when
@@ -33,6 +34,6 @@ server). Deployed to GitHub Pages by `.github/workflows/pages.yml`.
 - Messages between TV and phones changed in a way old pages can't read?
   Bump `VERSION` in `src/config.js` (the signaling server refuses to pair
   different versions, so a stale phone is told instead of breaking).
-- The signaling server belongs to mvpgc (`server/signal/`); don't assume
-  anything it doesn't do (one host + one joiner per room, protocol 1).
+- The signaling server belongs to mvpgc (`server/signal/`; party rooms in
+  `docs/design/online-server.md`). Keep the protocol-1 fallback working.
 - Run `npm test` and `python3 tests/e2e.py` before pushing.

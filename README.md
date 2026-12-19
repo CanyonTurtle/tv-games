@@ -27,11 +27,12 @@ Adding one: [docs/adding-a-game.md](docs/adding-a-game.md).
   mvpgc's `server/signal/`). It introduces two browsers by a room code,
   tries a direct connection (STUN), and hands out TURN relay credentials if
   that fails. It never sees game traffic. We send the version
-  `tv-games-1`, so tv-games and mvpgc rooms never mix.
-- That server pairs exactly two players per room, so the TV keeps one room
-  open at a time: each time a phone joins, the TV opens a new room and shows
-  the new code. A phone that drops (locked screen, reload) joins again with
-  the current code and keeps its seat (it remembers a token).
+  `tv-games-2`, so tv-games and mvpgc rooms never mix.
+- The TV opens a **party room** (the server's protocol 2: one host, many
+  joiners), so one code works all evening. A phone that drops (locked
+  screen, reload) joins the same code again and keeps its seat (it remembers
+  a token). On a server from before party rooms, the TV falls back to a
+  room per phone, showing a new code each time one joins.
 - **Shared lobby:** `src/hub/` (lobby, votes, running a game) and
   `src/net/` (signaling, WebRTC, heartbeats) are shared by every game.
 
@@ -44,6 +45,8 @@ python3 -m http.server 8000
 - `http://localhost:8000/?tv`: host (uses the real signaling server)
 - add `&signal=local` to pair tabs of one browser without any server, e.g.
   `/?tv&signal=local` and then the join link with `&as=2` per extra tab
+  (`local-old`: a server without party rooms; `local-nodirect`: every direct
+  connection fails, so the relay path runs)
 - `&signal=ws://localhost:8787/v1`: a local `wrangler dev` of mvpgc's server
 
 ## Tests
@@ -55,11 +58,9 @@ python3 tests/e2e.py      # TV + phones in headless Chrome over real WebRTC
 
 ## Things to know
 
-- **Room limit:** the signaling server allows 10 new rooms per hour from
-  one address (`ROOMS_PER_HOUR` in mvpgc's `server/signal/src/settings.js`).
-  Each phone joining uses one room, and a room nobody joins expires after
-  10 minutes, so a big family evening with lots of rejoins could hit it. The
-  TV then shows the server's message and a button for a new code; raise the
-  limit there if it bites.
+- **Limits:** a room nobody joins closes after 10 minutes (the TV then
+  offers a new code), and the server allows 10 new rooms an hour from one
+  address. With party rooms that's one room an evening; with the per-phone
+  fallback every join uses one.
 - Phones try to stay awake while playing (the Wake Lock API, where the
   browser has it).

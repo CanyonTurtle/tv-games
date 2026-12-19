@@ -131,6 +131,7 @@ export function tvView(root, state, gameViews, opts) {
             ),
           ),
           h("p.hint", "The game starts when everyone has voted, or when someone taps Start."),
+          opts.updateWaiting && h("p.hint", "✨ A new version is ready. The TV installs it when nobody is connected (phones update by themselves)."),
         ),
       ),
     ),

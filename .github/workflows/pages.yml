@@ -20,7 +20,9 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - run: mkdir site && cp -r index.html styles.css src site/
+        with:
+          fetch-depth: 50 # build_site.sh keeps the last few builds' code
+      - run: scripts/build_site.sh site
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

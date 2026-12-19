@@ -16,3 +16,4 @@ jobs:
           python-version: "3.12"
       - run: pip install playwright && python -m playwright install --with-deps chromium
       - run: python tests/e2e.py
+      - run: python tests/update_test.py

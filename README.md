@@ -54,6 +54,7 @@ python3 -m http.server 8000
 ```sh
 npm test                  # lobby and game rules (node:test)
 python3 tests/e2e.py      # TV + phones in headless Chrome over real WebRTC
+python3 tests/update_test.py  # a new deploy reaches open pages
 ```
 
 ## Things to know
@@ -62,5 +63,8 @@ python3 tests/e2e.py      # TV + phones in headless Chrome over real WebRTC
   offers a new code), and the server allows 10 new rooms an hour from one
   address. With party rooms that's one room an evening; with the per-phone
   fallback every join uses one.
+- **Updates:** a new deploy reaches open pages by itself: phones reload
+  within a minute and rejoin their seat; the TV shows a note and reloads
+  once nobody has been connected for a minute.
 - Phones try to stay awake while playing (the Wake Lock API, where the
   browser has it).

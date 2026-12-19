@@ -10,12 +10,15 @@ import { HostNet, joinRoom } from "./net/hub_net.js";
 import { GAMES } from "./games/registry.js";
 import { tvView, phoneView, landingView, joinView } from "./hub/views.js";
 import { h, draw } from "./ui/dom.js";
+import { watchForUpdates } from "./update.js";
 
 const root = document.getElementById("app");
 const params = new URLSearchParams(location.search);
 
-// Game drawing code, loaded on first use: id -> {tv, phone}
+// Game drawing code: id -> {tv, phone}. All of it loads now, so a page open
+// across a deploy never needs a file the deploy might have removed.
 const views = {};
+for (const g of GAMES) g.views().then((v) => (views[g.id] = v));
 async function viewsFor(id) {
   if (!id) return null;
   if (!views[id]) views[id] = await GAMES.find((g) => g.id === id).views();
@@ -52,11 +55,26 @@ function startHost() {
   const redraw = () => {
     drawing = drawing.then(async () => {
       const gv = await viewsFor(latest.gameId);
-      tvView(root, latest, gv, { newCode: () => net.openRoom(), joinUrl: pageUrl({ join: "" }) });
+      tvView(root, latest, gv, { newCode: () => net.openRoom(), joinUrl: pageUrl({ join: "" }), updateWaiting });
     });
   };
+  // A new build: the TV reloads only once no phone has been connected for
+  // QUIET_MS (reloading drops everyone and opens a new room, and phones
+  // reloading onto the new build leave for a moment); until then a note
+  // says it's waiting
+  const QUIET_MS = +params.get("update_quiet_ms") || 60_000;
+  let lastBusy = Date.now();
+  let updateWaiting = false;
+  watchForUpdates({
+    canReload: () => conns.size === 0 && Date.now() - lastBusy > QUIET_MS,
+    onWaiting: () => {
+      updateWaiting = true;
+      redraw();
+    },
+  });
   hub.onchange = (state) => {
     latest = state;
+    if (conns.size) lastBusy = Date.now();
     for (const [id, conn] of conns) conn.send({ t: "state", s: state, you: id });
     redraw();
   };
@@ -83,6 +101,7 @@ function startHost() {
     };
     conn.onclose = () => {
       if (id !== null && conns.get(id) === conn) {
+        lastBusy = Date.now();
         conns.delete(id);
         hub.disconnect(id);
       }
@@ -160,10 +179,14 @@ function startPhone(code) {
     };
     conn.onclose = () => {
       conn = null;
-      // The TV opened a new code since; ask for it
-      showJoin("Lost the connection. Type the code on the TV to jump back in (you keep your seat).");
+      showJoin("Lost the connection to the TV. Tap Join to jump back in (you keep your seat).");
     };
   }
+
+  // A new build: phones reload at once (they rejoin by themselves and keep
+  // their seat), unless it can't talk to the TV they're on until the TV
+  // updates too; then only once they're not connected
+  watchForUpdates({ canReload: (sameProtocol) => sameProtocol || !conn });
 
   // From the TV's QR code with a name already saved: straight in
   if (code && store("tvg-name")) connect(code, store("tvg-name"));

@@ -24,6 +24,13 @@ server). Deployed to GitHub Pages by `.github/workflows/pages.yml`.
   running game's views.
 - `src/games/<id>/`: one folder per game, listed in `src/games/registry.js`.
   Contract in `docs/adding-a-game.md`.
+- Cache busting: `scripts/build_site.sh` (the Pages workflow) puts each
+  build's code under `v/<short sha>/`, keeps the last 8 builds there, stamps
+  `<meta name="build">` into index.html and writes `version.json`.
+  `src/update.js` polls it: phones reload onto a new build at once (they
+  rejoin their seat); the TV waits until no phone has been connected for a
+  minute. So use relative imports only, and load code up front (a page open
+  across deploys must not need files the newest deploy dropped).
 - `src/ui/`: `dom.js` (`h()`, `draw()`, `bar()`), `qr.js` (a QR encoder;
   checked against OpenCV's decoder).
 
@@ -36,4 +43,5 @@ server). Deployed to GitHub Pages by `.github/workflows/pages.yml`.
   different versions, so a stale phone is told instead of breaking).
 - The signaling server belongs to mvpgc (`server/signal/`; party rooms in
   `docs/design/online-server.md`). Keep the protocol-1 fallback working.
-- Run `npm test` and `python3 tests/e2e.py` before pushing.
+- Run `npm test`, `python3 tests/e2e.py` and `python3 tests/update_test.py`
+  before pushing.

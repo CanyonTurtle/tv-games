@@ -69,12 +69,17 @@ def join(ctx, base, code, name, who, signal):
     return page
 
 
+GL_ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
+
+
 def main():
     httpd, base = serve()
     failures = []
     for signal in ["local", "local-old", "local-nodirect"]:
         print(f"e2e: {signal}")
         run(base, signal, failures)
+    print("e2e: jungle")
+    jungle(base, failures)
     httpd.shutdown()
     if failures:
         print("\n".join(failures))
@@ -126,9 +131,9 @@ def run(base, signal, failures):
             # (they left before voting, so the vote below is the two of us)
 
         # Vote: the game starts once both have voted
-        a.click(".gamebtn")
-        expect(tv.locator(".gamecard .votes")).to_have_text("🗳️")
-        b.click(".gamebtn")
+        a.locator(".gamebtn").first.click()
+        expect(tv.locator(".gamecard .votes").first).to_have_text("🗳️")
+        b.locator(".gamebtn").first.click()
         expect(a.locator("h2", has_text="Choose your hero")).to_be_visible(timeout=5000)
         shot(tv, "3-tv-pick")
         shot(a, "3-phone-pick")
@@ -182,6 +187,56 @@ def run(base, signal, failures):
         for name, errs in [("tv", tv_errors), ("a", a.errors), ("b2", b2.errors)]:
             if errs:
                 failures.append(f"{signal}: {name} page errors: {errs}")
+        browser.close()
+
+
+def jungle(base, failures):
+    """Jungle Swing with two phones playing themselves (autoplay), fast."""
+    with sync_playwright() as p:
+        browser = p.chromium.launch(args=GL_ARGS)
+        ctx = browser.new_context()
+        errors = []
+        tv = ctx.new_page()
+        tv.on("pageerror", lambda e: errors.append(f"tv: {e}"))
+        tv.goto(f"{base}/?tv&signal=local")
+        code = tv_code(tv)
+        phones = []
+        for name in ["Mia", "Leo"]:
+            ph = ctx.new_page()
+            ph.set_viewport_size({"width": 390, "height": 780})
+            ph.on("pageerror", lambda e, n=name: errors.append(f"{n}: {e}"))
+            ph.goto(f"{base}/?signal=local&as=j{name}&jungle_speed=3&join={code}")
+            ph.fill("input[placeholder='Your name']", name)
+            ph.click("button[type=submit]")
+            expect(ph.locator("header.bar b")).to_have_text(name, timeout=15000)
+            phones.append(ph)
+        for ph in phones:
+            ph.locator(".gamebtn", has_text="Jungle").click()
+        for ph in phones:
+            expect(ph.locator(".jg-canvas")).to_be_visible(timeout=5000)
+            ph.evaluate("window.__jungle.autoplay = true")
+            ph.click("text=I'm ready!")
+        expect(tv.locator(".jg-lanes")).to_be_visible(timeout=5000)
+        expect(tv.locator("h1", has_text="bananas!")).to_be_visible(timeout=60000)
+        state = tv.evaluate("window.__hub.game")
+        team, swings = state["team"], state["teamSwings"]
+        for ph in phones:
+            expect(ph.locator(".jg-card h2", has_text="Team total")).to_be_visible(timeout=5000)
+            assert ph.evaluate("window.__jungle.bananas") > 0
+        assert team > 0, "the bots collected bananas"
+        assert swings > 0, "the bots grabbed together at least once"
+        for pid, pr in state["progress"].items():
+            assert pr["seg"] == 32 and pr["done"], f"player {pid} finished ({pr['seg']})"
+        # Both phones tally the same as the host
+        mine = sorted(ph.evaluate("window.__jungle.bananas") for ph in phones)
+        theirs = sorted(pr["bananas"] for pr in state["progress"].values())
+        assert mine == theirs, f"phones {mine} vs host {theirs}"
+        shot(tv, "j-results")
+        # Again: a new course, everyone back to ready
+        phones[0].click("text=Swing again")
+        expect(phones[1].locator("text=I'm ready!")).to_be_visible(timeout=5000)
+        if errors:
+            failures.append(f"jungle page errors: {errors}")
         browser.close()
 
 

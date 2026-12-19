@@ -38,7 +38,8 @@ and add it to `src/games/registry.js`.
     cancels it). Party Quest uses it for the monster's turn.
 - Return a state with `toLobby: true` to end the game.
 - `ctx.rng()` is the hub's seeded random number generator; use it (not
-  `Math.random`) so tests can replay a game.
+  `Math.random`) so tests can replay a game. `ctx.now` is the time (ms)
+  instead of `Date.now()`, for the same reason.
 - The whole state goes to every phone, so keep it small, plain JSON (no
   Maps, Sets or functions), and don't put secrets in it. A game with hidden
   hands would need per-player views; the hub doesn't have those yet.

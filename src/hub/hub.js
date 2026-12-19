@@ -17,7 +17,7 @@
 //     setup(players, ctx) -> state,
 //     act(state, playerId, action, ctx) -> state   (playerId null: a hub event)
 //     tv(root, view), phone(root, view) }        (drawing, browser only)
-// ctx = { rng, connected: Set of player ids }. A game returns a state with
+// ctx = { rng, connected: Set of player ids, now: ms (Date.now) }. A game returns a state with
 // `toLobby: true` to hand back to the lobby.
 
 import { makeRng } from "./rng.js";
@@ -191,7 +191,11 @@ export class Hub {
   }
 
   ctx() {
-    return { rng: this.rng, connected: new Set(this.players.filter((p) => p.connected).map((p) => p.id)) };
+    return {
+      rng: this.rng,
+      connected: new Set(this.players.filter((p) => p.connected).map((p) => p.id)),
+      now: Date.now(),
+    };
   }
 
   changed() {

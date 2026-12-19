@@ -15,6 +15,13 @@ game; it starts when everyone has voted.
   TV shows what it'll do next), then everyone levels up and picks a perk
   for a tougher fight. Healers bring back knocked-out friends.
 
+- **🐒 Jungle Swing**: a first-person 3D swing through the jungle, on each
+  phone. Swipe to aim at the left, middle or right vine, tap to grab it as
+  it glows, and fly through the bananas between vines. Red, thorny vines
+  and gaps drop you onto a bouncy flower (your combo resets). Everyone
+  plays the same course; the TV shows the race and the team's bananas, with
+  a bonus whenever everybody grabs the same vine cleanly.
+
 Adding one: [docs/adding-a-game.md](docs/adding-a-game.md).
 
 ## How it works

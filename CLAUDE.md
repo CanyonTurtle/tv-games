@@ -31,6 +31,12 @@ server). Deployed to GitHub Pages by `.github/workflows/pages.yml`.
   rejoin their seat); the TV waits until no phone has been connected for a
   minute. So use relative imports only, and load code up front (a page open
   across deploys must not need files the newest deploy dropped).
+- Jungle Swing (`src/games/jungle/`) draws 3D with its own small WebGL
+  renderer (`gl.js`: flat-shaded triangles, fog; `world.js` builds the
+  jungle from the course in `track.js`, which host and phones share). Each
+  phone runs `run.js` on its own clock and reports each leap; the host
+  scores them with the same `outcome()`. `?jungle_speed=3` runs it faster
+  and `window.__jungle.autoplay = true` plays it (tests).
 - `src/ui/`: `dom.js` (`h()`, `draw()`, `bar()`), `qr.js` (a QR encoder;
   checked against OpenCV's decoder).
 
